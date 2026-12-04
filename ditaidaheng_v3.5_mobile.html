@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b84336'/%3E%3Cpath d='M10 26 L18 12 L46 12 L54 26 Z' fill='%23d6a133' stroke='%234a3525' stroke-width='3'/%3E%3Crect x='14' y='26' width='36' height='22' rx='3' fill='%23faf5ea' stroke='%234a3525' stroke-width='3'/%3E%3Ccircle cx='22' cy='52' r='5' fill='%234a3525'/%3E%3Ccircle cx='42' cy='52' r='5' fill='%234a3525'/%3E%3C/svg%3E">
 <title>地摊大亨90天 V3.5 · 3D实操与烟火江湖版</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root {
   --red: #b84336;
@@ -1042,6 +1043,73 @@ select.retro-select {
       font-size: 12.5px;
       line-height: 1.55;
       box-shadow: inset 0 0 12px rgba(0,0,0,0.65);
+    }
+
+    /* === V3.5 真 Three.js WebGL 3D 第一人称摊台视口样式 === */
+    .three-viewport {
+      position: relative;
+      width: 100%;
+      height: 330px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2.5px solid #4a301d;
+      background: radial-gradient(circle at 50% 35%, #2b3556 0%, #151a2b 100%);
+      box-shadow: inset 0 0 24px rgba(0,0,0,0.6);
+      touch-action: manipulation;
+    }
+    @media (min-width: 768px) { .three-viewport { height: 390px; } }
+    #threeCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+    }
+    .three-hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      pointer-events: none; z-index: 4;
+    }
+    .three-badge {
+      background: rgba(24, 16, 12, 0.82);
+      color: #ffe8b8;
+      border: 1.5px solid rgba(255, 212, 120, 0.65);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 800;
+      backdrop-filter: blur(2px);
+    }
+    .three-cust-overlay {
+      position: absolute; top: 42px; left: 8px; right: 8px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      pointer-events: none; z-index: 4;
+    }
+    .three-cust-tag {
+      background: rgba(255, 248, 232, 0.92);
+      color: #2f1d12;
+      border: 2px solid #3c2618;
+      border-radius: 8px;
+      padding: 3px 6px;
+      font-size: 10.5px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+    .three-cust-tag.urgent { border-color: #d94136; background: #fff0ee; }
+    .three-cust-tag.npc-vip { border-color: #e6a825; background: #fff9db; }
+    .three-hint-bottom {
+      position: absolute; bottom: 8px; left: 8px; right: 8px;
+      text-align: center;
+      pointer-events: none; z-index: 4;
+    }
+    .three-hint-pill {
+      display: inline-block;
+      background: rgba(20, 14, 10, 0.78);
+      color: #ffd97d;
+      border: 1px solid rgba(255,217,125,0.5);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 11px;
+      font-weight: 700;
     }
   </style>
 </head>
@@ -3668,6 +3736,18 @@ select.retro-select {
   function updateStall3DDOM() {
     const box = document.getElementById('stall3dPanel');
     const s3 = ui.stall3d;
+    const custOv = document.getElementById('threeCustOverlay');
+    if (custOv && s3) {
+      const vmOv = STALL_VERB_META[s3.stallType] || STALL_VERB_META.bbq;
+      custOv.innerHTML = s3.customers.map(c => {
+        if (!c) return `<div></div>`;
+        const pct = Math.max(0, Math.min(100, Math.round((c.patience / c.maxPatience) * 100)));
+        return `<div class="three-cust-tag ${pct < 30 ? 'urgent' : ''} ${c.isNpc ? 'npc-vip' : ''}">
+          <strong>${c.avatar} ${escHtml(c.name)}</strong> · 要${c.wantQty}${vmOv.unit}
+          <div class="pat-bar"><div class="pat-fill ${pct < 30 ? 'low' : ''}" style="width:${pct}%"></div></div>
+        </div>`;
+      }).join('');
+    }
     if (!box || !s3) return;
     const vm = STALL_VERB_META[s3.stallType] || STALL_VERB_META.bbq;
     const incHtml = s3.incident
@@ -3702,7 +3782,6 @@ select.retro-select {
         ${s3.hasWarmer ? `<span class="stall3d-pill">📦 保温箱 ${s3.warmerReady}</span>` : ''}
       </div>
       ${incHtml}
-      <div class="cust-row">${custHtml}</div>
       <div class="grill-grid">${slotHtml}</div>
       <div class="stall3d-tools">
         <button class="btn btn-sm btn-yellow" id="btnLoadAllRaw">${vm.rawLabel}(填满空位)</button>
@@ -3750,6 +3829,500 @@ select.retro-select {
       };
     });
   }
+
+
+  /* ==================== 8.8 V3.5 真 WebGL Three.js 3D 第一人称摊台引擎 ==================== */
+  const ThreeStall = {
+    renderer: null,
+    scene: null,
+    camera: null,
+    raycaster: null,
+    pointer: null,
+    rafId: null,
+    canvasEl: null,
+    slotMeshes: [],
+    ringMeshes: [],
+    custMeshes: [],
+    cashMeshes: [],
+    smokeParticles: [],
+    warmerMeshes: [],
+    rawTrayMesh: null,
+    warmerBoxMesh: null,
+    cashBoxMesh: null,
+    turnerRod: null,
+    spiceRail: null,
+    staffGroup: null,
+    emberLight: null,
+    lanternGroup: null,
+    signMesh: null,
+    rainGroup: null,
+    lastKey: '',
+
+    dispose() {
+      if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
+      if (this.renderer) {
+        try { this.renderer.dispose(); } catch (_) {}
+        this.renderer = null;
+      }
+      this.scene = null;
+      this.canvasEl = null;
+      this.slotMeshes = [];
+      this.ringMeshes = [];
+      this.custMeshes = [];
+      this.cashMeshes = [];
+      this.smokeParticles = [];
+      this.warmerMeshes = [];
+    },
+
+    makeCharacter(shirtHex, hatType, isStaff) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshLambertMaterial({ color: shirtHex });
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xf4c89c });
+      const darkMat = new THREE.MeshLambertMaterial({ color: 0x2a1d15 });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.72, 10), bodyMat);
+      torso.position.y = 0.36;
+      g.add(torso);
+      if (isStaff) {
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.36), new THREE.MeshLambertMaterial({ color: 0xfaf2e1 }));
+        apron.position.set(0, 0.34, 0.14);
+        g.add(apron);
+      }
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), skinMat);
+      head.position.y = 0.92;
+      g.add(head);
+      // Eyes
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), darkMat);
+      eyeL.position.set(-0.08, 0.94, 0.21);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.08;
+      g.add(eyeL, eyeR);
+      // Hair or Hat
+      if (hatType === 'hardhat') {
+        const hat = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshLambertMaterial({ color: 0xf2c94c }));
+        hat.position.y = 0.98; g.add(hat);
+      } else if (hatType === 'nurse') {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.18), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+        cap.position.set(0, 1.16, 0.04); g.add(cap);
+      } else if (hatType === 'police') {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.24, 0.12, 10), new THREE.MeshLambertMaterial({ color: 0x264173 }));
+        cap.position.y = 1.12; g.add(cap);
+      } else {
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), darkMat);
+        hair.position.y = 0.96; g.add(hair);
+      }
+      return g;
+    },
+
+    makeFoodItem(stallType) {
+      const g = new THREE.Group();
+      const stickMat = new THREE.MeshLambertMaterial({ color: 0xd9b37c });
+      const foodMat = new THREE.MeshLambertMaterial({ color: 0xd97468 });
+      if (stallType === 'snack') {
+        const patty = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.09, 10), foodMat);
+        patty.name = 'foodCore';
+        g.add(patty);
+      } else if (stallType === 'drink') {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.34, 10), foodMat);
+        cup.position.y = 0.17; cup.name = 'foodCore';
+        const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 6), new THREE.MeshLambertMaterial({ color: 0xffe066 }));
+        straw.position.set(0.04, 0.36, 0); straw.rotation.z = -0.2;
+        g.add(cup, straw);
+      } else if (stallType === 'cold') {
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.13, 0.16, 10), new THREE.MeshLambertMaterial({ color: 0xe6f4ff }));
+        bowl.position.y = 0.08;
+        const ice = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.24, 10), foodMat);
+        ice.position.y = 0.24; ice.name = 'foodCore';
+        g.add(bowl, ice);
+      } else {
+        // BBQ Skewer: bamboo stick + 3 meat cubes
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.85, 6), stickMat);
+        stick.rotation.x = Math.PI / 2;
+        g.add(stick);
+        [-0.2, 0, 0.2].forEach(z => {
+          const cube = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.14), foodMat);
+          cube.position.z = z; cube.name = 'foodCore';
+          g.add(cube);
+        });
+      }
+      g.userData.foodMat = foodMat;
+      return g;
+    },
+
+    mount(canvas) {
+      if (!canvas || typeof THREE === 'undefined') return false;
+      const activeCart = state ? (state.carts.find(c => c.downDays <= 0) || state.carts[0]) : null;
+      const stallType = activeCart ? activeCart.stallType : 'bbq';
+      const upgs = (state && state.stallUpgrades) || [];
+      const hasStaff = state && ((state.staff || []).length > 0 || state.tempHelperDay === state.day);
+      const key = `${stallType}|${upgs.join(',')}|${hasStaff}|${state ? state.day : 1}`;
+      if (this.canvasEl === canvas && this.renderer && this.lastKey === key) return true;
+
+      this.dispose();
+      this.canvasEl = canvas;
+      this.lastKey = key;
+
+      try {
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      } catch (e) {
+        return false;
+      }
+      const w = Math.max(280, canvas.clientWidth || 360);
+      const h = Math.max(220, canvas.clientHeight || 330);
+      this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      this.renderer.setSize(w, h, false);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x182034);
+      scene.fog = new THREE.FogExp2(0x182034, 0.065);
+      this.scene = scene;
+
+      const camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 40);
+      camera.position.set(0, 3.05, 4.15);
+      camera.lookAt(0, 0.85, -0.5);
+      this.camera = camera;
+      this.raycaster = new THREE.Raycaster();
+      this.pointer = new THREE.Vector2();
+
+      // Lighting (Low-Poly performance budget: 1 hemi + 1 dir + 1 warm ember glow)
+      scene.add(new THREE.HemisphereLight(0x7a92cc, 0x3b2416, 0.78));
+      const dir = new THREE.DirectionalLight(0xffe1b5, 0.92);
+      dir.position.set(3, 6, 4);
+      scene.add(dir);
+      const emberLight = new THREE.PointLight(0xff6b2b, 1.35, 6);
+      emberLight.position.set(0, 1.15, 0.5);
+      scene.add(emberLight);
+      this.emberLight = emberLight;
+
+      // Ground & 90s Night Street Backdrop
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 20), new THREE.MeshLambertMaterial({ color: 0x262936 }));
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      // Background 90s Brick Buildings with glowing warm windows
+      const bColors = [0x3d2e29, 0x342c33, 0x45352c, 0x2f2b38];
+      for (let i = -3; i <= 3; i++) {
+        const bh = 3.6 + ((i * 7 + 13) % 3) * 0.9;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(2.3, bh, 1.8), new THREE.MeshLambertMaterial({ color: bColors[Math.abs(i) % bColors.length] }));
+        b.position.set(i * 2.55, bh / 2, -5.2);
+        scene.add(b);
+        for (let wy = 1.2; wy < bh - 0.6; wy += 0.95) {
+          for (let wx = -0.55; wx <= 0.55; wx += 1.1) {
+            const lit = ((i * 3 + Math.round(wy * 5)) % 3) !== 0;
+            const win = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.52), new THREE.MeshBasicMaterial({ color: lit ? 0xffd27a : 0x1d2336 }));
+            win.position.set(i * 2.55 + wx, wy, -4.28);
+            scene.add(win);
+          }
+        }
+      }
+
+      // 3D Stall Cart Body & Countertop
+      const cartColor = stallType === 'cold' ? 0x4f9a94 : (stallType === 'drink' ? 0xc97b36 : (stallType === 'snack' ? 0xa84332 : 0x8e3528));
+      const cartBase = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.0, 1.85), new THREE.MeshLambertMaterial({ color: cartColor }));
+      cartBase.position.set(0, 0.5, 0.45);
+      scene.add(cartBase);
+
+      const counterTop = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 2.05), new THREE.MeshLambertMaterial({ color: 0xb88652 }));
+      counterTop.position.set(0, 1.04, 0.45);
+      scene.add(counterTop);
+
+      // Canopy Poles & Striped Awning + Warm Tungsten String Bulbs
+      const poleMat = new THREE.MeshLambertMaterial({ color: 0x3b2c22 });
+      [[-2.1, -0.4], [2.1, -0.4], [-2.1, 1.3], [2.1, 1.3]].forEach(([px, pz]) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.25, 8), poleMat);
+        pole.position.set(px, 2.15, pz);
+        scene.add(pole);
+      });
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.14, 2.3), new THREE.MeshLambertMaterial({ color: 0xb84336 }));
+      awning.position.set(0, 3.25, 0.42);
+      awning.rotation.x = 0.08;
+      scene.add(awning);
+
+      // Warm Glowing Tungsten Bulbs hanging under canopy
+      for (let bx = -1.75; bx <= 1.75; bx += 0.7) {
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffe07a }));
+        bulb.position.set(bx, 3.05, -0.35);
+        scene.add(bulb);
+      }
+
+      // Perk visual: night_market_pro -> Red Lanterns!
+      if (state && hasPerk(state, 'night_market_pro')) {
+        [-1.9, 1.9].forEach(lx => {
+          const lan = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0xe6392e }));
+          lan.position.set(lx, 2.75, -0.38);
+          scene.add(lan);
+        });
+      }
+      // Perk visual: street_reputation -> Glowing Vintage Signboard!
+      if (state && hasPerk(state, 'street_reputation')) {
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.36, 0.1), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+        sign.position.set(0, 3.45, -0.65);
+        scene.add(sign);
+      }
+
+      // Left: Raw Ingredient Tray (upgrades to frosty steel icebox with cold_chain_hub)
+      const isIcebox = state && hasPerk(state, 'cold_chain_hub');
+      const rawTray = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.24, 1.15),
+        new THREE.MeshLambertMaterial({ color: isIcebox ? 0x9ad8eb : 0x7c5a3c })
+      );
+      rawTray.position.set(-1.68, 1.20, 0.55);
+      rawTray.userData = { hitType: 'rawTray' };
+      scene.add(rawTray);
+      this.rawTrayMesh = rawTray;
+
+      // Center: 3D Charcoal Grill / Griddle / Bar
+      const isDual = upgs.includes('dual_grill');
+      const grillW = 2.25;
+      const grillD = isDual ? 1.32 : 0.86;
+      const grillBox = new THREE.Mesh(new THREE.BoxGeometry(grillW, 0.26, grillD), new THREE.MeshLambertMaterial({ color: 0x2c2a2e }));
+      grillBox.position.set(-0.02, 1.22, 0.55);
+      scene.add(grillBox);
+
+      const emberColor = (stallType === 'cold' || stallType === 'drink') ? 0x5bc0de : 0xff5a1f;
+      const emberBed = new THREE.Mesh(new THREE.PlaneGeometry(grillW - 0.16, grillD - 0.16), new THREE.MeshBasicMaterial({ color: emberColor }));
+      emberBed.rotation.x = -Math.PI / 2;
+      emberBed.position.set(-0.02, 1.36, 0.55);
+      scene.add(emberBed);
+
+      // Visible 3D Automation: auto_turner motorized rod
+      if (upgs.includes('auto_turner')) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, grillW + 0.18, 8), new THREE.MeshLambertMaterial({ color: 0xd4dbe3 }));
+        rod.rotation.z = Math.PI / 2;
+        rod.position.set(-0.02, 1.44, 0.55);
+        scene.add(rod);
+        this.turnerRod = rod;
+      }
+      // Visible 3D Automation: auto_spice overhead rail
+      if (upgs.includes('auto_spice')) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.16), new THREE.MeshLambertMaterial({ color: 0xe6b84c }));
+        rail.position.set(-0.02, 1.88, 0.55);
+        scene.add(rail);
+        this.spiceRail = rail;
+      }
+
+      // 4 or 8 Interactive 3D Grill Slots + 3D Status Rings
+      const slotCount = isDual ? 8 : 4;
+      for (let i = 0; i < slotCount; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const sx = -0.82 + col * 0.54;
+        const sz = isDual ? (row === 0 ? 0.24 : 0.86) : 0.55;
+
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x6b5c4d, side: THREE.DoubleSide });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.23, 18), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(sx, 1.38, sz);
+        ring.userData = { hitType: 'slot', slotId: i };
+        scene.add(ring);
+        this.ringMeshes.push(ring);
+
+        const hitPad = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.46), new THREE.MeshBasicMaterial({ visible: false }));
+        hitPad.position.set(sx, 1.50, sz);
+        hitPad.userData = { hitType: 'slot', slotId: i };
+        scene.add(hitPad);
+
+        const food = this.makeFoodItem(stallType);
+        food.position.set(sx, 1.48, sz);
+        food.visible = false;
+        food.userData.hitType = 'slot';
+        food.userData.slotId = i;
+        scene.add(food);
+        this.slotMeshes.push(food);
+      }
+
+      // Right: Visible 3D Warmer Box (when upgraded) + 3D Cash Counter & Banknote Stack
+      if (upgs.includes('warmer_box')) {
+        const wBox = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.48, 0.68), new THREE.MeshLambertMaterial({ color: 0xffd28a, transparent: true, opacity: 0.72 }));
+        wBox.position.set(1.62, 1.34, 0.20);
+        wBox.userData = { hitType: 'warmer' };
+        scene.add(wBox);
+        this.warmerBoxMesh = wBox;
+      }
+
+      const cashBox = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.16, 0.62), new THREE.MeshLambertMaterial({ color: 0x5c381c }));
+      cashBox.position.set(1.62, 1.18, 0.92);
+      cashBox.userData = { hitType: 'cash' };
+      scene.add(cashBox);
+      this.cashBoxMesh = cashBox;
+
+      for (let b = 0; b < 8; b++) {
+        const bill = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.20), new THREE.MeshLambertMaterial({ color: b % 2 === 0 ? 0x57b86a : 0xf2c94c }));
+        bill.position.set(1.62 + (b % 2) * 0.05, 1.30 + b * 0.045, 0.92);
+        bill.rotation.y = (b % 3 - 1) * 0.12;
+        bill.visible = false;
+        bill.userData = { hitType: 'cash' };
+        scene.add(bill);
+        this.cashMeshes.push(bill);
+      }
+
+      // 3 Front 3D Low-Poly Customers (Slot 0..2)
+      const custColors = [0x4c89b8, 0xc95b5b, 0x5a9e74];
+      for (let c = 0; c < 3; c++) {
+        const ch = this.makeCharacter(custColors[c], 'hair', false);
+        ch.position.set(-1.35 + c * 1.35, 0.55, -1.15);
+        ch.visible = false;
+        ch.userData = { hitType: 'customer', custIdx: c };
+        scene.add(ch);
+        this.custMeshes.push(ch);
+      }
+
+      // 3D Staff Helper (appears physically beside counter when hired!)
+      if (hasStaff) {
+        const stf = this.makeCharacter(0x3a6ea5, 'hair', true);
+        stf.position.set(2.35, 0.45, 0.35);
+        stf.rotation.y = -0.6;
+        scene.add(stf);
+        this.staffGroup = stf;
+      }
+
+      // 3D Rising Smoke / Steam Particles
+      for (let p = 0; p < 12; p++) {
+        const sp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09 + (p % 3) * 0.04, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xfff3de, transparent: true, opacity: 0.28 })
+        );
+        sp.position.set(-0.7 + (p % 4) * 0.46, 1.5 + (p / 12) * 1.4, 0.55);
+        sp.userData = { phase: p / 12, baseX: sp.position.x };
+        scene.add(sp);
+        this.smokeParticles.push(sp);
+      }
+
+      // Pointer / Touch Raycasting on 3D Canvas
+      canvas.onclick = (ev) => this.handlePointer(ev);
+      this.startLoop();
+      return true;
+    },
+
+    handlePointer(ev) {
+      if (!this.renderer || !this.camera || !this.scene || !ui.selling || !ui.stall3d) return;
+      const rect = this.canvasEl.getBoundingClientRect();
+      this.pointer.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      this.pointer.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.scene.children, true);
+      const s3 = ui.stall3d;
+      for (const h of hits) {
+        let obj = h.object;
+        while (obj && !obj.userData.hitType && obj.parent) obj = obj.parent;
+        const ht = obj && obj.userData && obj.userData.hitType;
+        if (!ht) continue;
+        if (ht === 'rawTray') {
+          let loaded = 0;
+          s3.slots.forEach(sl => { if (sl.state === 'empty') { sl.state = 'raw'; sl.age = 0; loaded++; } });
+          if (loaded > 0) { SFX.click(); updateStall3DDOM(); }
+          return;
+        }
+        if (ht === 'slot') {
+          const sl = s3.slots[obj.userData.slotId];
+          if (!sl) return;
+          if (sl.state === 'empty') { sl.state = 'raw'; sl.age = 0; SFX.click(); }
+          else if (sl.state === 'flip') { sl.state = 'perfect'; sl.age = 4.6; SFX.bell(); }
+          else if (sl.state === 'perfect') { serveReadyToCustomer(false); }
+          else if (sl.state === 'burnt') { sl.state = 'empty'; sl.age = 0; SFX.click(); }
+          updateStall3DDOM();
+          return;
+        }
+        if (ht === 'warmer') {
+          if (s3.warmerReady > 0) { serveReadyToCustomer(false); updateStall3DDOM(); }
+          return;
+        }
+        if (ht === 'cash') {
+          if (s3.cashPile > 0) { collectStall3DCash(false); updateStall3DDOM(); }
+          return;
+        }
+        if (ht === 'customer') {
+          serveReadyToCustomer(false);
+          updateStall3DDOM();
+          return;
+        }
+      }
+    },
+
+    startLoop() {
+      if (this.rafId) cancelAnimationFrame(this.rafId);
+      const loop = () => {
+        if (!this.renderer || !this.scene || !this.camera) { this.rafId = null; return; }
+        const t = performance.now() * 0.001;
+        // Resize check
+        const cw = this.canvasEl.clientWidth;
+        const ch = this.canvasEl.clientHeight;
+        if (cw > 0 && ch > 0 && (Math.abs(this.renderer.domElement.width - cw * Math.min(2, window.devicePixelRatio || 1)) > 8)) {
+          this.camera.aspect = cw / ch;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(cw, ch, false);
+        }
+
+        // Ember light pulse
+        if (this.emberLight) this.emberLight.intensity = 1.2 + Math.sin(t * 7) * 0.25;
+        if (this.turnerRod) this.turnerRod.rotation.x = t * 2.8;
+        if (this.staffGroup) this.staffGroup.position.y = 0.45 + Math.abs(Math.sin(t * 4)) * 0.08;
+
+        // Rising 3D smoke particles
+        this.smokeParticles.forEach(sp => {
+          const ph = (sp.userData.phase + t * 0.35) % 1;
+          sp.position.y = 1.45 + ph * 1.45;
+          sp.position.x = sp.userData.baseX + Math.sin(t * 2 + ph * 6) * 0.12;
+          sp.scale.setScalar(0.6 + ph * 1.1);
+          sp.material.opacity = (1 - ph) * 0.32;
+        });
+
+        // Sync 3D meshes with live GrillSystem state
+        const s3 = ui.stall3d;
+        this.slotMeshes.forEach((food, idx) => {
+          const sl = s3 && s3.slots[idx];
+          const ring = this.ringMeshes[idx];
+          if (!sl || sl.state === 'empty') {
+            food.visible = false;
+            if (ring) ring.material.color.setHex(0x6b5c4d);
+          } else {
+            food.visible = true;
+            const fm = food.userData.foodMat;
+            if (sl.state === 'raw') {
+              fm.color.setHex(0xe58a7c);
+              if (ring) ring.material.color.setHex(0xd68c45);
+              food.position.y = 1.48;
+            } else if (sl.state === 'flip') {
+              fm.color.setHex(0xd9822b);
+              if (ring) ring.material.color.setHex(0xffd059);
+              food.position.y = 1.52 + Math.sin(t * 10) * 0.04;
+            } else if (sl.state === 'perfect') {
+              fm.color.setHex(0xb85c1e);
+              if (ring) ring.material.color.setHex(0x4be38a);
+              food.position.y = 1.50;
+            } else {
+              fm.color.setHex(0x262121);
+              if (ring) ring.material.color.setHex(0xd94136);
+              food.position.y = 1.46;
+            }
+            if (s3.hasTurner) food.rotation.z = t * 3.2;
+            else food.rotation.z = 0;
+          }
+        });
+
+        // Sync 3D Customers
+        this.custMeshes.forEach((cm, idx) => {
+          const c = s3 && s3.customers[idx];
+          cm.visible = !!(c || !ui.selling); // Show 1 preview customer before opening
+          if (!ui.selling) {
+            cm.visible = (idx === 1);
+            cm.position.y = 0.55 + Math.sin(t * 2.5 + idx) * 0.04;
+          } else if (c) {
+            const urgent = (c.patience / c.maxPatience) < 0.3;
+            cm.position.y = 0.55 + Math.abs(Math.sin(t * (urgent ? 10 : 3) + idx)) * (urgent ? 0.12 : 0.04);
+          }
+        });
+
+        // Sync 3D Cash Banknote Stack
+        const bills = s3 ? Math.min(8, s3.cashBills) : 2;
+        this.cashMeshes.forEach((bm, idx) => {
+          bm.visible = idx < bills;
+        });
+
+        this.renderer.render(this.scene, this.camera);
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    }
+  };
 
   /* ==================== 9. 实时出摊营业 Canvas 动画 ==================== */
   function startLiveSelling(scheduleMode) {
@@ -3847,7 +4420,7 @@ select.retro-select {
       if (!ui.selling || document.hidden) { ui.liveAnimId = null; return; }
       const dt = Math.min(60, ts - lastTs);
       lastTs = ts;
-      const canvas = document.getElementById('sellCanvas');
+      const canvas = null;
 
       if (!ui.paused) {
         ui.sellProgress = Math.min(1, ui.sellProgress + (dt * ui.sellSpeed) / totalDuration);
@@ -4702,8 +5275,13 @@ select.retro-select {
 
     bindDynamicEvents();
     if (ui.tab === 'operate' && ui.step === 'sell') {
-      const c = document.getElementById('sellCanvas');
-      if (c) drawStreetScene(c);
+    const threeCanvas = document.getElementById('threeCanvas');
+    if (threeCanvas) {
+      ThreeStall.mount(threeCanvas);
+      if (ui.selling && ui.stall3d) updateStall3DDOM();
+    } else {
+      ThreeStall.dispose();
+    }
     }
   }
 
@@ -5105,16 +5683,21 @@ select.retro-select {
     const activeCount = state.carts.filter(c => c.downDays <= 0).length;
     const isOverworked = state.bossFatigue >= 100;
     const canHalfRest = state.bossFatigue >= 40 && state.bossFatigue < 100;
+    const upgCnt = (state.stallUpgrades || []).length;
     let html = `<div class="card">
       <div class="card-head">
-        <span class="card-title">🏮 街头出摊实况${ui.pendingScheduleMode === 'half_rest' ? '（半日轮休·晚高峰）' : ''}</span>
-        <span class="tag tag-mint">${activeCount} 辆车待命</span>
+        <span class="card-title">🍢 3D 第一人称夜市摊台${ui.pendingScheduleMode === 'half_rest' ? '（半日轮休·晚高峰）' : ''}</span>
+        <span class="tag tag-mint">WebGL 3D · ${activeCount}车 / ${upgCnt}自动化件</span>
       </div>
-      <div class="canvas-wrap" id="sellCanvasWrap" style="cursor:pointer;" title="营业中点击画面可趣味吆喝，增添街头烟火气">
-        <canvas id="sellCanvas"></canvas>
-        <div class="canvas-hud">
-          <span class="hud-chip" id="hudTime">${ui.selling ? '营业中...' : (isOverworked ? '过劳强制歇业（100/100）' : '准备就绪')}</span>
-          <span class="hud-chip" id="hudRev">营收 ¥${ui.liveRevSoFar.toLocaleString()}</span>
+      <div class="three-viewport" id="threeViewport">
+        <canvas id="threeCanvas"></canvas>
+        <div class="three-hud-top">
+          <span class="three-badge" id="hudTime">${ui.selling ? '🔥 3D手操营业中...' : (isOverworked ? '过劳强制歇业（100/100）' : '3D摊台已就绪')}</span>
+          <span class="three-badge" id="hudRev">营收 ¥${ui.liveRevSoFar.toLocaleString()}</span>
+        </div>
+        <div class="three-cust-overlay" id="threeCustOverlay"></div>
+        <div class="three-hint-bottom">
+          <span class="three-hint-pill">${ui.selling ? '👆 直接点击3D生料盒上串 · 点黄圈翻面 · 点绿圈递餐 · 点钞票堆吸钞' : '🎬 实时3D炭火摊台已点亮，点下方“点火开摊”进入30秒高峰手操'}</span>
         </div>
       </div>
       <div class="sell-progress-bar"><div class="sell-progress-fill" id="sellProgFill" style="width:${Math.round(ui.sellProgress * 100)}%"></div></div>`;
@@ -5122,10 +5705,10 @@ select.retro-select {
     if (!ui.selling && state.dayPhase !== 'settle') {
       html += isOverworked
         ? `<div class="warn-banner">😵 <strong>过劳强制歇业（100/100）</strong>：今日禁止开摊与半日轮休，须进入强制歇业日结（医疗违约 ¥${ECON.forcedRestFee}，熟客-4%，次日疲劳仅恢复至 ${ECON.forcedRestRecoverTo}）。</div>`
-        : `<div class="small-note" style="margin-bottom:8px;">营业中点击街景画面可趣味吆喝（纯氛围互动），随时可点顶栏暂停。</div>`;
+        : `<div class="small-note" style="margin-bottom:8px;">开摊后可直接点击 3D 炉台上的生料盒、烤串与钞票堆手操赚取最高 +18% 小费，平淡日也可随时跳过。</div>`;
       html += `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn" id="btnBackPrep">← 调整备料</button>
-        <button class="btn btn-primary" style="flex:1.4;" id="btnStartSell" ${isOverworked ? 'disabled' : ''}>${isOverworked ? '😵 过劳达100 · 禁止开摊' : '🔥 全天点火开摊！'}</button>
+        <button class="btn btn-primary" style="flex:1.4;" id="btnStartSell" ${isOverworked ? 'disabled' : ''}>${isOverworked ? '😵 过劳达100 · 禁止开摊' : '🔥 进入 3D 点火开摊！'}</button>
         ${canHalfRest ? `<button class="btn btn-yellow" id="btnStartHalfSell">🌗 半日轮休 (60%销量)</button>` : ''}
         <button class="btn ${isOverworked ? 'btn-yellow' : 'btn-ghost'}" id="btnSkipFromSell">${isOverworked ? '进入过劳歇业日结 →' : '主动排休'}</button>
       </div>`;
@@ -5133,7 +5716,7 @@ select.retro-select {
       html += `<div class="stall3d-counter" id="stall3dPanel"></div>
       <div style="display:flex;gap:6px;margin-top:8px;">
         <button class="btn btn-yellow" id="btnSpeedSell">${ui.sellSpeed === 1 ? '⚡ 2倍速' : '🐢 正常速'}</button>
-        <button class="btn btn-mint" style="flex:1;" id="btnFinishNow">✅ 结束手操·带小费结算</button>
+        <button class="btn btn-mint" style="flex:1;" id="btnFinishNow">✅ 结束3D手操·带小费结算</button>
         <button class="btn btn-ghost" id="btnSkip3DNow">跳过(平淡日)</button>
       </div>`;
     } else {
@@ -5717,7 +6300,7 @@ select.retro-select {
       else showToast(boughtAny ? '已按安全基准定好价并补齐原料！' : '已按安全基准定好价，当前原料已充足！', false, 2000);
     });
 
-    const sellWrap = document.getElementById('sellCanvasWrap');
+    const sellWrap = null;
     if (sellWrap) sellWrap.addEventListener('click', () => {
       if (!ui.selling || ui.paused) return;
       const lines = ['刚出炉的烤串嘞！', '走过路过别错过！', '现做现卖，真材实料！', '老街坊优惠，快来尝尝！'];
@@ -6249,8 +6832,7 @@ select.retro-select {
     });
 
     window.addEventListener('resize', () => {
-      const c = document.getElementById('sellCanvas');
-      if (c && ui.selling) drawStreetScene(c);
+      if (ThreeStall.renderer && ThreeStall.canvasEl) { const cw = ThreeStall.canvasEl.clientWidth, ch = ThreeStall.canvasEl.clientHeight; if (cw > 0 && ch > 0) { ThreeStall.camera.aspect = cw / ch; ThreeStall.camera.updateProjectionMatrix(); ThreeStall.renderer.setSize(cw, ch, false); } }
     });
   }
 
